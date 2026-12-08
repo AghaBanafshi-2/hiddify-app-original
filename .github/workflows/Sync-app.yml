@@ -1,0 +1,55 @@
+name: Sync Hiddify App (No Workflows)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout destination (this repo)
+        uses: actions/checkout@v4
+        with:
+          path: dest-repo
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Checkout source (AghaBanafshi-2/hiddify-app-original)
+        uses: actions/checkout@v4
+        with:
+          repository: AghaBanafshi-2/hiddify-app-original
+          path: source-repo
+          # ⚠️ هیچ ref یا commit مشخصی نده — از برنچ پیش‌فرض استفاده می‌کنه
+          # اگه برنچ اصلی main نیست، خط زیر رو از کامنت دربیار و اسم درست رو بذار:
+          # ref: main
+
+      - name: Sync files (exclude .github and .git)
+        run: |
+          rsync -av \
+            --exclude='.github/' \
+            --exclude='.git/' \
+            --exclude='.gitmodules' \
+            source-repo/ dest-repo/
+
+          rm -rf dest-repo/.github
+
+      - name: Commit and push to this repo
+        working-directory: dest-repo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+
+          git add -A
+          if git diff --staged --quiet; then
+            echo "ℹ️  هیچ تغییری یافت نشد."
+          else
+            git commit -m "Sync from AghaBanafshi-2/hiddify-app-original (excluding workflows)"
+            git push origin HEAD:${GITHUB_REF_NAME}
+            echo "✅ تغییرات push شد."
+          fi
